@@ -1,0 +1,7 @@
+{
+  "name": "Manula Notebook",
+  "description": "An original AI-powered research and learning notebook application with source-grounded intelligence powered by Gemini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
