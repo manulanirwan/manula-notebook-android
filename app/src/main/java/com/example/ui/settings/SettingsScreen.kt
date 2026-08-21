@@ -40,10 +40,7 @@ fun SettingsScreen(
     var showApiKeySavedToast by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
 
-    val models = listOf(
-        "gemini-2.5-flash" to "Gemini 2.5 Flash (Recommended - Fast & Grounded)",
-        "gemini-2.5-pro" to "Gemini 2.5 Pro (Deep Research Reasoning)"
-    )
+    val models = com.example.data.network.GeminiConfig.AVAILABLE_MODELS
 
     Scaffold(
         topBar = {

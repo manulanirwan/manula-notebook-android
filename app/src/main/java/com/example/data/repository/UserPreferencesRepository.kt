@@ -2,6 +2,7 @@ package com.example.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.data.network.GeminiConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +15,7 @@ enum class ThemeMode {
 
 data class UserPreferences(
     val customApiKey: String = "",
-    val selectedModel: String = "gemini-3.5-flash",
+    val selectedModel: String = GeminiConfig.GEMINI_MODEL,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val fontScale: Float = 1.0f,
     val ttsSpeed: Float = 1.0f
@@ -28,7 +29,14 @@ class UserPreferencesRepository(context: Context) {
 
     private fun loadPreferences(): UserPreferences {
         val apiKey = prefs.getString("custom_api_key", "") ?: ""
-        val model = prefs.getString("selected_model", "gemini-3.5-flash") ?: "gemini-3.5-flash"
+        val rawModel = prefs.getString("selected_model", GeminiConfig.GEMINI_MODEL) ?: GeminiConfig.GEMINI_MODEL
+        val model = GeminiConfig.normalizeModel(rawModel)
+
+        // Automatically migrate legacy model in stored preferences
+        if (rawModel != model) {
+            prefs.edit().putString("selected_model", model).apply()
+        }
+
         val themeStr = prefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name
         val themeMode = try { ThemeMode.valueOf(themeStr) } catch (e: Exception) { ThemeMode.SYSTEM }
         val fontScale = prefs.getFloat("font_scale", 1.0f)
@@ -49,8 +57,9 @@ class UserPreferencesRepository(context: Context) {
     }
 
     fun setSelectedModel(model: String) {
-        prefs.edit().putString("selected_model", model).apply()
-        _preferences.value = _preferences.value.copy(selectedModel = model)
+        val normalized = GeminiConfig.normalizeModel(model)
+        prefs.edit().putString("selected_model", normalized).apply()
+        _preferences.value = _preferences.value.copy(selectedModel = normalized)
     }
 
     fun setThemeMode(mode: ThemeMode) {

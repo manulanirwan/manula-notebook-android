@@ -10,11 +10,15 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 
 class GeminiApiClient(
     private var customApiKey: String? = null,
-    private var selectedModel: String = "gemini-3.5-flash"
+    private var selectedModel: String = GeminiConfig.GEMINI_MODEL
 ) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(60, TimeUnit.SECONDS)
@@ -24,7 +28,7 @@ class GeminiApiClient(
 
     fun updateConfig(apiKey: String?, model: String) {
         this.customApiKey = apiKey
-        this.selectedModel = model
+        this.selectedModel = GeminiConfig.normalizeModel(model)
     }
 
     private fun getApiKey(): String {
@@ -47,12 +51,14 @@ class GeminiApiClient(
         val apiKey = getApiKey()
         if (apiKey.isEmpty() || apiKey == "MY_GEMINI_API_KEY") {
             return@withContext Result.failure(
-                IllegalStateException("Gemini API key is not configured. Please add your API key in Settings.")
+                IllegalStateException("Gemini API authentication failed. Check your API key in Settings.")
             )
         }
 
+        val activeModel = GeminiConfig.normalizeModel(selectedModel)
+
         try {
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/$selectedModel:generateContent?key=$apiKey"
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/$activeModel:generateContent?key=$apiKey"
 
             val rootJson = JSONObject()
             val contentsArray = JSONArray()
@@ -80,14 +86,27 @@ class GeminiApiClient(
             client.newCall(request).execute().use { response ->
                 val responseBodyString = response.body?.string() ?: ""
                 if (!response.isSuccessful) {
-                    val errorMsg = try {
+                    val rawErrorMsg = try {
                         val errorJson = JSONObject(responseBodyString).optJSONObject("error")
                         errorJson?.optString("message") ?: "HTTP ${response.code}: ${response.message}"
                     } catch (e: Exception) {
                         "HTTP ${response.code}: ${response.message}"
                     }
-                    Log.e("GeminiApiClient", "API Error: $errorMsg")
-                    return@withContext Result.failure(Exception("Gemini API Error: $errorMsg"))
+                    Log.e("GeminiApiClient", "API Error (${response.code}): $rawErrorMsg")
+
+                    val friendlyError = when {
+                        response.code == 401 || response.code == 403 || rawErrorMsg.contains("API_KEY_INVALID", ignoreCase = true) || rawErrorMsg.contains("API key not valid", ignoreCase = true) -> {
+                            "Gemini API authentication failed. Check your API key in Settings."
+                        }
+                        response.code == 404 || response.code == 503 || rawErrorMsg.contains("no longer available", ignoreCase = true) || rawErrorMsg.contains("not found", ignoreCase = true) || rawErrorMsg.contains("is unavailable", ignoreCase = true) -> {
+                            "Gemini 3.6 Flash is currently unavailable."
+                        }
+                        else -> {
+                            "Gemini API Error: $rawErrorMsg"
+                        }
+                    }
+
+                    return@withContext Result.failure(Exception(friendlyError))
                 }
 
                 val responseJson = JSONObject(responseBodyString)
@@ -121,7 +140,13 @@ class GeminiApiClient(
             }
         } catch (e: Exception) {
             Log.e("GeminiApiClient", "Network request failed", e)
-            Result.failure(e)
+            val friendlyError = when (e) {
+                is UnknownHostException, is ConnectException, is SocketTimeoutException, is IOException -> {
+                    "Unable to connect to Gemini API. Check your internet connection."
+                }
+                else -> e.message ?: "An unexpected network error occurred."
+            }
+            Result.failure(Exception(friendlyError))
         }
     }
 }

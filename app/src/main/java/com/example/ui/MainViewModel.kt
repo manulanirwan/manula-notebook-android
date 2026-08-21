@@ -438,11 +438,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 },
                 onFailure = { error ->
+                    val errorText = error.message ?: "Gemini 3.6 Flash is currently unavailable."
                     chatRepository.saveMessage(
                         notebookId = notebookId,
                         conversationId = convId,
                         role = "model",
-                        content = "Unable to generate answer: ${error.message ?: "Unknown error"}. Check your network connection or API key in Settings.",
+                        content = errorText,
                         isError = true
                     )
                 }
